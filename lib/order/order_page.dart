@@ -97,7 +97,7 @@ class _OrderPageState extends ConsumerState<OrderPage> {
                 IconButton(
                   key: const ValueKey<String>('quantity_plus'),
                   tooltip: 'Augmenter la quantité',
-                  onPressed: () => setState(() => _quantity++),
+                  onPressed: () => _quantity++,
                   icon: const Icon(Icons.add),
                 ),
               ],
