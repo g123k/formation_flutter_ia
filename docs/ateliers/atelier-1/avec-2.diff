@@ -1,0 +1,393 @@
+diff --git a/lib/favorites/favorite_button.dart b/lib/favorites/favorite_button.dart
+new file mode 100644
+index 0000000..91a0601
+--- /dev/null
++++ b/lib/favorites/favorite_button.dart
+@@ -0,0 +1,25 @@
++import 'package:flutter_riverpod/flutter_riverpod.dart';
++import 'package:material_ui/material_ui.dart';
++
++import 'favorites_notifier.dart';
++
++class FavoriteButton extends ConsumerWidget {
++  const FavoriteButton({super.key, required this.productId});
++
++  final String productId;
++
++  @override
++  Widget build(BuildContext context, WidgetRef ref) {
++    final bool isFavorite = ref.watch(
++      favoritesProvider.select((Set<String> ids) => ids.contains(productId)),
++    );
++
++    return IconButton(
++      key: ValueKey<String>('favorite_$productId'),
++      tooltip: isFavorite ? 'Retirer des favoris' : 'Ajouter aux favoris',
++      icon: Icon(isFavorite ? Icons.favorite : Icons.favorite_border),
++      color: isFavorite ? Colors.red : null,
++      onPressed: () => ref.read(favoritesProvider.notifier).toggle(productId),
++    );
++  }
++}
+diff --git a/lib/favorites/favorites_notifier.dart b/lib/favorites/favorites_notifier.dart
+new file mode 100644
+index 0000000..9c5d690
+--- /dev/null
++++ b/lib/favorites/favorites_notifier.dart
+@@ -0,0 +1,20 @@
++import 'package:flutter_riverpod/flutter_riverpod.dart';
++
++import '../providers.dart';
++import 'favorites_repository.dart';
++
++final NotifierProvider<FavoritesNotifier, Set<String>> favoritesProvider =
++    NotifierProvider<FavoritesNotifier, Set<String>>(FavoritesNotifier.new);
++
++class FavoritesNotifier extends Notifier<Set<String>> {
++  FavoritesRepository get _repository => ref.read(favoritesRepositoryProvider);
++
++  @override
++  Set<String> build() =>
++      ref.watch(favoritesRepositoryProvider).loadFavoriteIds();
++
++  void toggle(String productId) {
++    _repository.setFavorite(productId, isFavorite: !state.contains(productId));
++    state = _repository.loadFavoriteIds();
++  }
++}
+diff --git a/lib/favorites/favorites_page.dart b/lib/favorites/favorites_page.dart
+new file mode 100644
+index 0000000..b3984ee
+--- /dev/null
++++ b/lib/favorites/favorites_page.dart
+@@ -0,0 +1,59 @@
++import 'package:flutter_riverpod/flutter_riverpod.dart';
++import 'package:go_router/go_router.dart';
++import 'package:material_ui/material_ui.dart';
++
++import '../products/price_format.dart';
++import '../products/product.dart';
++import '../products/product_tile.dart';
++import '../products/products_notifier.dart';
++import '../widgets/error_view.dart';
++import 'favorite_button.dart';
++import 'favorites_notifier.dart';
++
++class FavoritesPage extends ConsumerWidget {
++  const FavoritesPage({super.key});
++
++  @override
++  Widget build(BuildContext context, WidgetRef ref) {
++    final AsyncValue<List<Product>> products = ref.watch(productsProvider);
++    final Set<String> favoriteIds = ref.watch(favoritesProvider);
++
++    return Scaffold(
++      appBar: AppBar(title: const Text('Favoris')),
++      body: products.when(
++        skipLoadingOnRefresh: false,
++        loading: () => const Center(child: CircularProgressIndicator()),
++        error: (Object error, StackTrace stackTrace) => ErrorView(
++          message: 'Impossible de charger les produits.',
++          onRetry: () => ref.invalidate(productsProvider),
++        ),
++        data: (List<Product> products) {
++          final List<Product> favorites = products
++              .where((Product product) => favoriteIds.contains(product.id))
++              .toList();
++          if (favorites.isEmpty) {
++            return const Center(child: Text('Aucun favori pour le moment.'));
++          }
++          return ListView.builder(
++            itemCount: favorites.length,
++            itemBuilder: (BuildContext context, int index) {
++              final Product product = favorites[index];
++              return ListTile(
++                key: ValueKey<String>('favorite_row_${product.id}'),
++                leading: ProductTile(category: product.category),
++                title: Text(product.title, maxLines: 1, overflow: .ellipsis),
++                subtitle: Text(formatPrice(product.price)),
++                trailing: FavoriteButton(productId: product.id),
++                contentPadding: const .symmetric(
++                  horizontal: 16.0,
++                  vertical: 8.0,
++                ),
++                onTap: () => context.go('/products/${product.id}'),
++              );
++            },
++          );
++        },
++      ),
++    );
++  }
++}
+diff --git a/lib/favorites/favorites_repository.dart b/lib/favorites/favorites_repository.dart
+new file mode 100644
+index 0000000..5c8570d
+--- /dev/null
++++ b/lib/favorites/favorites_repository.dart
+@@ -0,0 +1,5 @@
++abstract class FavoritesRepository {
++  Set<String> loadFavoriteIds();
++
++  void setFavorite(String productId, {required bool isFavorite});
++}
+diff --git a/lib/favorites/in_memory_favorites_repository.dart b/lib/favorites/in_memory_favorites_repository.dart
+new file mode 100644
+index 0000000..576038a
+--- /dev/null
++++ b/lib/favorites/in_memory_favorites_repository.dart
+@@ -0,0 +1,18 @@
++import 'favorites_repository.dart';
++
++/// Keeps the favorites in memory only: they are lost when the app closes.
++class InMemoryFavoritesRepository implements FavoritesRepository {
++  final Set<String> _ids = <String>{};
++
++  @override
++  Set<String> loadFavoriteIds() => Set<String>.of(_ids);
++
++  @override
++  void setFavorite(String productId, {required bool isFavorite}) {
++    if (isFavorite) {
++      _ids.add(productId);
++    } else {
++      _ids.remove(productId);
++    }
++  }
++}
+diff --git a/lib/products/product_page.dart b/lib/products/product_page.dart
+index 44cf4da..c7c6180 100644
+--- a/lib/products/product_page.dart
++++ b/lib/products/product_page.dart
+@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
+ import 'package:go_router/go_router.dart';
+ import 'package:material_ui/material_ui.dart';
+ 
++import '../favorites/favorite_button.dart';
+ import '../widgets/error_view.dart';
+ import 'price_format.dart';
+ import 'product.dart';
+@@ -18,7 +19,10 @@ class ProductPage extends ConsumerWidget {
+     final AsyncValue<Product> product = ref.watch(productProvider(productId));
+ 
+     return Scaffold(
+-      appBar: AppBar(title: const Text('Fiche produit')),
++      appBar: AppBar(
++        title: const Text('Fiche produit'),
++        actions: <Widget>[FavoriteButton(productId: productId)],
++      ),
+       body: product.when(
+         skipLoadingOnRefresh: false,
+         loading: () => const Center(child: CircularProgressIndicator()),
+diff --git a/lib/products/products_page.dart b/lib/products/products_page.dart
+index ba1c271..28b0cd8 100644
+--- a/lib/products/products_page.dart
++++ b/lib/products/products_page.dart
+@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
+ import 'package:go_router/go_router.dart';
+ import 'package:material_ui/material_ui.dart';
+ 
++import '../favorites/favorite_button.dart';
+ import '../widgets/error_view.dart';
+ import 'price_format.dart';
+ import 'product.dart';
+@@ -16,7 +17,17 @@ class ProductsPage extends ConsumerWidget {
+     final AsyncValue<List<Product>> products = ref.watch(productsProvider);
+ 
+     return Scaffold(
+-      appBar: AppBar(title: const Text('Produits')),
++      appBar: AppBar(
++        title: const Text('Produits'),
++        actions: <Widget>[
++          IconButton(
++            key: const ValueKey<String>('open_favorites'),
++            tooltip: 'Favoris',
++            icon: const Icon(Icons.favorite),
++            onPressed: () => context.go('/favorites'),
++          ),
++        ],
++      ),
+       body: products.when(
+         skipLoadingOnRefresh: false,
+         loading: () => const Center(child: CircularProgressIndicator()),
+@@ -46,7 +57,7 @@ class _ProductRow extends StatelessWidget {
+       leading: ProductTile(category: product.category),
+       title: Text(product.title, maxLines: 1, overflow: .ellipsis),
+       subtitle: Text(formatPrice(product.price)),
+-      trailing: const Icon(Icons.chevron_right),
++      trailing: FavoriteButton(productId: product.id),
+       contentPadding: const .symmetric(horizontal: 16.0, vertical: 8.0),
+       onTap: () => context.go('/products/${product.id}'),
+     );
+diff --git a/lib/providers.dart b/lib/providers.dart
+index 3a8eab7..a29955f 100644
+--- a/lib/providers.dart
++++ b/lib/providers.dart
+@@ -2,6 +2,8 @@ import 'package:dio/dio.dart';
+ import 'package:fake_api/fake_api.dart';
+ import 'package:flutter_riverpod/flutter_riverpod.dart';
+ 
++import 'favorites/favorites_repository.dart';
++import 'favorites/in_memory_favorites_repository.dart';
+ import 'products/http_product_repository.dart';
+ import 'products/product_api.dart';
+ import 'products/product_repository.dart';
+@@ -20,3 +22,6 @@ final Provider<ProductRepository> productRepositoryProvider =
+     Provider<ProductRepository>(
+       (Ref ref) => HttpProductRepository(ref.watch(productApiProvider)),
+     );
++
++final Provider<FavoritesRepository> favoritesRepositoryProvider =
++    Provider<FavoritesRepository>((Ref ref) => InMemoryFavoritesRepository());
+diff --git a/lib/router.dart b/lib/router.dart
+index 9920a0f..20cf36e 100644
+--- a/lib/router.dart
++++ b/lib/router.dart
+@@ -1,6 +1,7 @@
+ import 'package:go_router/go_router.dart';
+ import 'package:material_ui/material_ui.dart';
+ 
++import 'favorites/favorites_page.dart';
+ import 'order/confirmation_page.dart';
+ import 'order/order_page.dart';
+ import 'products/product_page.dart';
+@@ -27,6 +28,11 @@ GoRouter createRouter({String initialLocation = '/'}) {
+               ),
+             ],
+           ),
++          GoRoute(
++            path: 'favorites',
++            builder: (BuildContext context, GoRouterState state) =>
++                const FavoritesPage(),
++          ),
+           GoRoute(
+             path: 'confirmation/:number',
+             builder: (BuildContext context, GoRouterState state) =>
+diff --git a/test/fakes/fake_favorites_repository.dart b/test/fakes/fake_favorites_repository.dart
+new file mode 100644
+index 0000000..4e41985
+--- /dev/null
++++ b/test/fakes/fake_favorites_repository.dart
+@@ -0,0 +1,19 @@
++import 'package:formation_flutter_ia/favorites/favorites_repository.dart';
++
++class FakeFavoritesRepository implements FavoritesRepository {
++  FakeFavoritesRepository([Set<String>? seed]) : _ids = seed ?? <String>{};
++
++  final Set<String> _ids;
++
++  @override
++  Set<String> loadFavoriteIds() => Set<String>.of(_ids);
++
++  @override
++  void setFavorite(String productId, {required bool isFavorite}) {
++    if (isFavorite) {
++      _ids.add(productId);
++    } else {
++      _ids.remove(productId);
++    }
++  }
++}
+diff --git a/test/favorites/favorites_page_test.dart b/test/favorites/favorites_page_test.dart
+new file mode 100644
+index 0000000..6b6bcaa
+--- /dev/null
++++ b/test/favorites/favorites_page_test.dart
+@@ -0,0 +1,62 @@
++import 'package:flutter_test/flutter_test.dart';
++import 'package:formation_flutter_ia/products/product.dart';
++import 'package:material_ui/material_ui.dart';
++
++import '../fakes/fake_product_repository.dart';
++import '../pump_app.dart';
++
++void main() {
++  late FakeProductRepository repository;
++
++  setUp(() {
++    repository = FakeProductRepository(<Product>[keyboard, speaker]);
++  });
++
++  testWidgets('shows an empty message without favorites', (
++    WidgetTester tester,
++  ) async {
++    await pumpApp(tester, products: repository, location: '/favorites');
++
++    expect(find.text('Aucun favori pour le moment.'), findsOne);
++  });
++
++  testWidgets('lists the products marked with the heart', (
++    WidgetTester tester,
++  ) async {
++    await pumpApp(tester, products: repository);
++
++    await tester.tap(find.byKey(const ValueKey<String>('favorite_3')));
++    await tester.pumpAndSettle();
++    await tester.tap(find.byKey(const ValueKey<String>('open_favorites')));
++    await tester.pumpAndSettle();
++
++    expect(find.text('Enceinte'), findsOne);
++    expect(find.text('Clavier'), findsNothing);
++  });
++
++  testWidgets('removes a product from the favorites', (
++    WidgetTester tester,
++  ) async {
++    await pumpApp(tester, products: repository);
++    await tester.tap(find.byKey(const ValueKey<String>('favorite_1')));
++    await tester.pumpAndSettle();
++    await tester.tap(find.byKey(const ValueKey<String>('open_favorites')));
++    await tester.pumpAndSettle();
++
++    await tester.tap(find.byKey(const ValueKey<String>('favorite_1')));
++    await tester.pumpAndSettle();
++
++    expect(find.text('Aucun favori pour le moment.'), findsOne);
++  });
++
++  testWidgets('toggles the heart on the product page', (
++    WidgetTester tester,
++  ) async {
++    await pumpApp(tester, products: repository, location: '/products/1');
++
++    await tester.tap(find.byKey(const ValueKey<String>('favorite_1')));
++    await tester.pumpAndSettle();
++
++    expect(find.byIcon(Icons.favorite), findsOne);
++  });
++}
+diff --git a/test/pump_app.dart b/test/pump_app.dart
+index 53082b0..660c76e 100644
+--- a/test/pump_app.dart
++++ b/test/pump_app.dart
+@@ -4,10 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
+ import 'package:flutter_riverpod/misc.dart';
+ import 'package:flutter_test/flutter_test.dart';
+ import 'package:formation_flutter_ia/app.dart';
++import 'package:formation_flutter_ia/favorites/favorites_repository.dart';
+ import 'package:formation_flutter_ia/products/product.dart';
+ import 'package:formation_flutter_ia/products/product_repository.dart';
+ import 'package:formation_flutter_ia/providers.dart';
+ 
++import 'fakes/fake_favorites_repository.dart';
+ import 'fakes/fake_product_repository.dart';
+ 
+ /// Starts the app at [location], with fakes and the same settings as `main`.
+@@ -15,6 +17,7 @@ Future<void> pumpApp(
+   WidgetTester tester, {
+   String location = '/',
+   ProductRepository? products,
++  FavoritesRepository? favorites,
+   HttpClientAdapter? api,
+ }) async {
+   await tester.pumpWidget(
+@@ -24,6 +27,9 @@ Future<void> pumpApp(
+         productRepositoryProvider.overrideWithValue(
+           products ?? FakeProductRepository(<Product>[keyboard]),
+         ),
++        favoritesRepositoryProvider.overrideWithValue(
++          favorites ?? FakeFavoritesRepository(),
++        ),
+         dioProvider.overrideWithValue(
+           createDio()
+             ..httpClientAdapter = api ?? FakeApiAdapter(latency: .zero),

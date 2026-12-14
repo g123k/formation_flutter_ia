@@ -1,0 +1,277 @@
+diff --git a/lib/products/favorite_button.dart b/lib/products/favorite_button.dart
+new file mode 100644
+index 0000000..2ab539a
+--- /dev/null
++++ b/lib/products/favorite_button.dart
+@@ -0,0 +1,27 @@
++import 'package:flutter_riverpod/flutter_riverpod.dart';
++import 'package:material_ui/material_ui.dart';
++
++import 'favorites_notifier.dart';
++import 'product.dart';
++
++/// A heart that adds or removes [product] from the favorites.
++class FavoriteButton extends ConsumerWidget {
++  const FavoriteButton({super.key, required this.product});
++
++  final Product product;
++
++  @override
++  Widget build(BuildContext context, WidgetRef ref) {
++    final bool isFavorite = ref.watch(
++      favoritesProvider.select((Set<String> ids) => ids.contains(product.id)),
++    );
++
++    return IconButton(
++      key: ValueKey<String>('favorite_${product.id}'),
++      tooltip: isFavorite ? 'Retirer des favoris' : 'Ajouter aux favoris',
++      icon: Icon(isFavorite ? Icons.favorite : Icons.favorite_border),
++      color: isFavorite ? Theme.of(context).colorScheme.error : null,
++      onPressed: () => ref.read(favoritesProvider.notifier).toggle(product.id),
++    );
++  }
++}
+diff --git a/lib/products/favorites_notifier.dart b/lib/products/favorites_notifier.dart
+new file mode 100644
+index 0000000..306f7ec
+--- /dev/null
++++ b/lib/products/favorites_notifier.dart
+@@ -0,0 +1,18 @@
++import 'package:flutter_riverpod/flutter_riverpod.dart';
++
++final NotifierProvider<FavoritesNotifier, Set<String>> favoritesProvider =
++    NotifierProvider<FavoritesNotifier, Set<String>>(FavoritesNotifier.new);
++
++/// The ids of the favorite products. Kept in memory only: lost on restart.
++class FavoritesNotifier extends Notifier<Set<String>> {
++  @override
++  Set<String> build() => <String>{};
++
++  void toggle(String productId) {
++    final Set<String> next = Set<String>.of(state);
++    if (!next.remove(productId)) {
++      next.add(productId);
++    }
++    state = next;
++  }
++}
+diff --git a/lib/products/favorites_page.dart b/lib/products/favorites_page.dart
+new file mode 100644
+index 0000000..4254d9e
+--- /dev/null
++++ b/lib/products/favorites_page.dart
+@@ -0,0 +1,43 @@
++import 'package:flutter_riverpod/flutter_riverpod.dart';
++import 'package:material_ui/material_ui.dart';
++
++import '../widgets/error_view.dart';
++import 'favorites_notifier.dart';
++import 'product.dart';
++import 'products_notifier.dart';
++import 'products_page.dart';
++
++class FavoritesPage extends ConsumerWidget {
++  const FavoritesPage({super.key});
++
++  @override
++  Widget build(BuildContext context, WidgetRef ref) {
++    final AsyncValue<List<Product>> products = ref.watch(productsProvider);
++    final Set<String> favorites = ref.watch(favoritesProvider);
++
++    return Scaffold(
++      appBar: AppBar(title: const Text('Favoris')),
++      body: products.when(
++        skipLoadingOnRefresh: false,
++        loading: () => const Center(child: CircularProgressIndicator()),
++        error: (Object error, StackTrace stackTrace) => ErrorView(
++          message: 'Impossible de charger les produits.',
++          onRetry: () => ref.invalidate(productsProvider),
++        ),
++        data: (List<Product> products) {
++          final List<Product> favoriteProducts = products
++              .where((Product product) => favorites.contains(product.id))
++              .toList();
++          if (favoriteProducts.isEmpty) {
++            return const Center(child: Text('Pas encore de favoris.'));
++          }
++          return ListView.builder(
++            itemCount: favoriteProducts.length,
++            itemBuilder: (BuildContext context, int index) =>
++                ProductRow(product: favoriteProducts[index]),
++          );
++        },
++      ),
++    );
++  }
++}
+diff --git a/lib/products/product_page.dart b/lib/products/product_page.dart
+index 44cf4da..8d39139 100644
+--- a/lib/products/product_page.dart
++++ b/lib/products/product_page.dart
+@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
+ import 'package:material_ui/material_ui.dart';
+ 
+ import '../widgets/error_view.dart';
++import 'favorite_button.dart';
+ import 'price_format.dart';
+ import 'product.dart';
+ import 'product_provider.dart';
+@@ -18,7 +19,13 @@ class ProductPage extends ConsumerWidget {
+     final AsyncValue<Product> product = ref.watch(productProvider(productId));
+ 
+     return Scaffold(
+-      appBar: AppBar(title: const Text('Fiche produit')),
++      appBar: AppBar(
++        title: const Text('Fiche produit'),
++        actions: <Widget>[
++          if (product.value case final Product loaded)
++            FavoriteButton(product: loaded),
++        ],
++      ),
+       body: product.when(
+         skipLoadingOnRefresh: false,
+         loading: () => const Center(child: CircularProgressIndicator()),
+diff --git a/lib/products/products_page.dart b/lib/products/products_page.dart
+index ba1c271..291eaaf 100644
+--- a/lib/products/products_page.dart
++++ b/lib/products/products_page.dart
+@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
+ import 'package:material_ui/material_ui.dart';
+ 
+ import '../widgets/error_view.dart';
++import 'favorite_button.dart';
+ import 'price_format.dart';
+ import 'product.dart';
+ import 'product_tile.dart';
+@@ -16,7 +17,16 @@ class ProductsPage extends ConsumerWidget {
+     final AsyncValue<List<Product>> products = ref.watch(productsProvider);
+ 
+     return Scaffold(
+-      appBar: AppBar(title: const Text('Produits')),
++      appBar: AppBar(
++        title: const Text('Produits'),
++        actions: <Widget>[
++          IconButton(
++            tooltip: 'Favoris',
++            icon: const Icon(Icons.favorite),
++            onPressed: () => context.go('/favorites'),
++          ),
++        ],
++      ),
+       body: products.when(
+         skipLoadingOnRefresh: false,
+         loading: () => const Center(child: CircularProgressIndicator()),
+@@ -27,15 +37,15 @@ class ProductsPage extends ConsumerWidget {
+         data: (List<Product> products) => ListView.builder(
+           itemCount: products.length,
+           itemBuilder: (BuildContext context, int index) =>
+-              _ProductRow(product: products[index]),
++              ProductRow(product: products[index]),
+         ),
+       ),
+     );
+   }
+ }
+ 
+-class _ProductRow extends StatelessWidget {
+-  const _ProductRow({required this.product});
++class ProductRow extends StatelessWidget {
++  const ProductRow({super.key, required this.product});
+ 
+   final Product product;
+ 
+@@ -46,7 +56,13 @@ class _ProductRow extends StatelessWidget {
+       leading: ProductTile(category: product.category),
+       title: Text(product.title, maxLines: 1, overflow: .ellipsis),
+       subtitle: Text(formatPrice(product.price)),
+-      trailing: const Icon(Icons.chevron_right),
++      trailing: Row(
++        mainAxisSize: .min,
++        children: <Widget>[
++          FavoriteButton(product: product),
++          const Icon(Icons.chevron_right),
++        ],
++      ),
+       contentPadding: const .symmetric(horizontal: 16.0, vertical: 8.0),
+       onTap: () => context.go('/products/${product.id}'),
+     );
+diff --git a/lib/router.dart b/lib/router.dart
+index 9920a0f..8e5203e 100644
+--- a/lib/router.dart
++++ b/lib/router.dart
+@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
+ 
+ import 'order/confirmation_page.dart';
+ import 'order/order_page.dart';
++import 'products/favorites_page.dart';
+ import 'products/product_page.dart';
+ import 'products/products_page.dart';
+ 
+@@ -15,6 +16,11 @@ GoRouter createRouter({String initialLocation = '/'}) {
+         builder: (BuildContext context, GoRouterState state) =>
+             const ProductsPage(),
+         routes: <RouteBase>[
++          GoRoute(
++            path: 'favorites',
++            builder: (BuildContext context, GoRouterState state) =>
++                const FavoritesPage(),
++          ),
+           GoRoute(
+             path: 'products/:id',
+             builder: (BuildContext context, GoRouterState state) =>
+diff --git a/test/products/favorites_page_test.dart b/test/products/favorites_page_test.dart
+new file mode 100644
+index 0000000..4b4e27c
+--- /dev/null
++++ b/test/products/favorites_page_test.dart
+@@ -0,0 +1,50 @@
++import 'package:flutter/widgets.dart';
++import 'package:flutter_test/flutter_test.dart';
++import 'package:formation_flutter_ia/products/product.dart';
++
++import '../fakes/fake_product_repository.dart';
++import '../pump_app.dart';
++
++void main() {
++  late FakeProductRepository repository;
++
++  setUp(() {
++    repository = FakeProductRepository(<Product>[keyboard, speaker]);
++  });
++
++  testWidgets('shows an empty message without favorites', (
++    WidgetTester tester,
++  ) async {
++    await pumpApp(tester, products: repository, location: '/favorites');
++
++    expect(find.text('Pas encore de favoris.'), findsOne);
++  });
++
++  testWidgets('lists the products liked from the list', (
++    WidgetTester tester,
++  ) async {
++    await pumpApp(tester, products: repository);
++
++    await tester.tap(find.byKey(const ValueKey<String>('favorite_3')));
++    await tester.pump();
++    await tester.tap(find.byTooltip('Favoris'));
++    await tester.pumpAndSettle();
++
++    expect(find.text('Enceinte'), findsOne);
++    expect(find.text('Clavier'), findsNothing);
++  });
++
++  testWidgets('likes and unlikes from the product page', (
++    WidgetTester tester,
++  ) async {
++    await pumpApp(tester, products: repository, location: '/products/1');
++
++    await tester.tap(find.byTooltip('Ajouter aux favoris'));
++    await tester.pump();
++    expect(find.byTooltip('Retirer des favoris'), findsOne);
++
++    await tester.tap(find.byTooltip('Retirer des favoris'));
++    await tester.pump();
++    expect(find.byTooltip('Ajouter aux favoris'), findsOne);
++  });
++}

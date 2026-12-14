@@ -1,0 +1,26 @@
+diff --git a/lib/order/order_page.dart b/lib/order/order_page.dart
+index 6904b4c..dcc8c60 100644
+--- a/lib/order/order_page.dart
++++ b/lib/order/order_page.dart
+@@ -44,7 +44,7 @@ class _OrderPageState extends ConsumerState<OrderPage> {
+           .post<Map<String, dynamic>>(
+             '/orders',
+             data: <String, dynamic>{
+-              'productId': widget.productId,
++              'product_id': widget.productId,
+               'quantity': _quantity,
+               'name': _nameController.text,
+               'email': _emailController.text,
+diff --git a/lib/products/product_page.dart b/lib/products/product_page.dart
+index 57e003a..44cf4da 100644
+--- a/lib/products/product_page.dart
++++ b/lib/products/product_page.dart
+@@ -50,7 +50,7 @@ class _ProductDetails extends StatelessWidget {
+           crossAxisAlignment: .start,
+           spacing: 16.0,
+           children: <Widget>[
+-            Text(product.title, style: textTheme.titleLarge),
++            Expanded(child: Text(product.title, style: textTheme.titleLarge)),
+             Text(formatPrice(product.price), style: textTheme.titleLarge),
+           ],
+         ),

@@ -1,0 +1,13 @@
+diff --git a/lib/order/order_page.dart b/lib/order/order_page.dart
+index c0dd6b8..dcc8c60 100644
+--- a/lib/order/order_page.dart
++++ b/lib/order/order_page.dart
+@@ -97,7 +97,7 @@ class _OrderPageState extends ConsumerState<OrderPage> {
+                 IconButton(
+                   key: const ValueKey<String>('quantity_plus'),
+                   tooltip: 'Augmenter la quantité',
+-                  onPressed: () => _quantity++,
++                  onPressed: () => setState(() => _quantity++),
+                   icon: const Icon(Icons.add),
+                 ),
+               ],
