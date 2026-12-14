@@ -44,7 +44,7 @@ class _OrderPageState extends ConsumerState<OrderPage> {
           .post<Map<String, dynamic>>(
             '/orders',
             data: <String, dynamic>{
-              'product_id': widget.productId,
+              'productId': widget.productId,
               'quantity': _quantity,
               'name': _nameController.text,
               'email': _emailController.text,

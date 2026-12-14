@@ -50,7 +50,7 @@ class _ProductDetails extends StatelessWidget {
           crossAxisAlignment: .start,
           spacing: 16.0,
           children: <Widget>[
-            Expanded(child: Text(product.title, style: textTheme.titleLarge)),
+            Text(product.title, style: textTheme.titleLarge),
             Text(formatPrice(product.price), style: textTheme.titleLarge),
           ],
         ),
